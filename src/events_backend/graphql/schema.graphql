@@ -1,0 +1,48 @@
+scalar DateTime
+scalar UUID
+
+enum EventType {
+  SPORTS
+  GENERIC
+}
+
+type Event {
+  id: UUID!
+  title: String!
+  description: String
+  type: EventType!
+  startDate: DateTime!
+  endDate: DateTime!
+  location: String
+  createdAt: DateTime!
+}
+
+input CreateEventInput {
+  title: String!
+  description: String
+  type: EventType!
+  startDate: DateTime!
+  endDate: DateTime!
+  location: String
+}
+
+input QueryEventsByDateInput {
+  type: EventType
+  startDateFrom: DateTime
+  startDateTo: DateTime
+}
+
+type Query {
+  listEvents: [Event!]!
+  queryEventsByDate(input: QueryEventsByDateInput!): [Event!]!
+  getEvent(id: UUID!): Event
+}
+
+type Mutation {
+  createEvent(input: CreateEventInput!): Event!
+}
+
+schema {
+  query: Query
+  mutation: Mutation
+}
