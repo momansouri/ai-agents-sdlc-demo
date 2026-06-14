@@ -15,6 +15,7 @@ class FakeRepository:
 
     def __init__(self) -> None:
         self.items: List[Dict[str, Any]] = []
+        self.last_query_args: Optional[tuple[Optional[str], Optional[str], Optional[str]]] = None
 
     def create_event(self, item: Dict[str, Any]) -> Dict[str, Any]:
         self.items.append(deepcopy(item))
@@ -35,6 +36,7 @@ class FakeRepository:
         start_date_from: Optional[str],
         start_date_to: Optional[str],
     ) -> List[Dict[str, Any]]:
+        self.last_query_args = (event_type, start_date_from, start_date_to)
         filtered = []
         for item in self.items:
             if event_type and item["type"] != event_type:
@@ -75,6 +77,28 @@ def test_create_event_returns_persisted_event(repository: FakeRepository) -> Non
     assert event["id"]
     assert event["createdAt"].endswith("Z")
     assert repository.list_events()[0]["title"] == "City Marathon"
+
+
+def test_create_event_normalizes_offset_datetimes_to_utc(
+    repository: FakeRepository,
+) -> None:
+    event = events_handler.lambda_handler(
+        {
+            "fieldName": "createEvent",
+            "arguments": {
+                "input": {
+                    "title": "Breakfast Meetup",
+                    "type": "GENERIC",
+                    "startDate": "2026-07-01T10:00:00+02:00",
+                    "endDate": "2026-07-01T11:30:00+02:00",
+                }
+            },
+        },
+        None,
+    )
+
+    assert event["startDate"] == "2026-07-01T08:00:00Z"
+    assert event["endDate"] == "2026-07-01T09:30:00Z"
 
 
 def test_create_event_rejects_invalid_dates(repository: FakeRepository) -> None:
@@ -177,6 +201,63 @@ def test_query_events_by_date_filters_by_range_and_type(
     )
 
     assert [item["id"] for item in result] == ["3"]
+
+
+def test_query_events_by_date_normalizes_offset_filters(
+    repository: FakeRepository,
+) -> None:
+    repository.items = []
+
+    events_handler.lambda_handler(
+        {
+            "fieldName": "queryEventsByDate",
+            "arguments": {
+                "input": {
+                    "type": "SPORTS",
+                    "startDateFrom": "2026-07-02T02:00:00+02:00",
+                    "startDateTo": "2026-07-04T02:00:00+02:00",
+                }
+            },
+        },
+        None,
+    )
+
+    assert repository.last_query_args == (
+        "SPORTS",
+        "2026-07-02T00:00:00Z",
+        "2026-07-04T00:00:00Z",
+    )
+
+
+def test_list_events_sorts_by_datetime_not_raw_string(
+    repository: FakeRepository,
+) -> None:
+    repository.items = [
+        {
+            "id": "later-lexically",
+            "title": "Offset Event",
+            "type": "GENERIC",
+            "startDate": "2026-07-01T10:00:00+02:00",
+            "endDate": "2026-07-01T11:00:00+02:00",
+            "createdAt": "2026-06-01T00:00:00Z",
+            "description": None,
+            "location": None,
+        },
+        {
+            "id": "earlier-utc",
+            "title": "UTC Event",
+            "type": "GENERIC",
+            "startDate": "2026-07-01T09:00:00Z",
+            "endDate": "2026-07-01T10:00:00Z",
+            "createdAt": "2026-06-01T00:00:00Z",
+            "description": None,
+            "location": None,
+        },
+    ]
+
+    result = events_handler.lambda_handler({"fieldName": "listEvents"}, None)
+
+    assert [item["id"] for item in result] == ["later-lexically", "earlier-utc"]
 
 
 def test_get_event_returns_matching_item(repository: FakeRepository) -> None:

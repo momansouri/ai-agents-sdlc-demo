@@ -127,6 +127,11 @@ def _parse_iso8601(value: str, field_name: str) -> datetime:
         raise ValidationError(f"{field_name} must be a valid ISO 8601 datetime") from exc
 
 
+def _normalize_iso8601(value: str, field_name: str) -> str:
+    parsed = _parse_iso8601(value, field_name)
+    return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def _validate_length(value: Optional[str], field_name: str, max_length: int) -> None:
     if value is not None and len(value) > max_length:
         raise ValidationError(f"{field_name} must be {max_length} characters or fewer")
@@ -147,8 +152,10 @@ def validate_create_event_input(input_data: Dict[str, Any]) -> Dict[str, Any]:
     if input_data["type"] not in ALLOWED_EVENT_TYPES:
         raise ValidationError("type must be one of SPORTS or GENERIC")
 
-    start_date = _parse_iso8601(input_data["startDate"], "startDate")
-    end_date = _parse_iso8601(input_data["endDate"], "endDate")
+    normalized_start_date = _normalize_iso8601(input_data["startDate"], "startDate")
+    normalized_end_date = _normalize_iso8601(input_data["endDate"], "endDate")
+    start_date = _parse_iso8601(normalized_start_date, "startDate")
+    end_date = _parse_iso8601(normalized_end_date, "endDate")
     if end_date <= start_date:
         raise ValidationError("endDate must be later than startDate")
 
@@ -156,8 +163,8 @@ def validate_create_event_input(input_data: Dict[str, Any]) -> Dict[str, Any]:
         "title": input_data["title"],
         "description": input_data.get("description"),
         "type": input_data["type"],
-        "startDate": input_data["startDate"],
-        "endDate": input_data["endDate"],
+        "startDate": normalized_start_date,
+        "endDate": normalized_end_date,
         "location": input_data.get("location"),
     }
 
@@ -184,7 +191,7 @@ def get_repository(table_name: Optional[str] = None) -> EventRepository:
 
 
 def _normalize_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return sorted(items, key=lambda item: item["startDate"])
+    return sorted(items, key=lambda item: _parse_iso8601(item["startDate"], "startDate"))
 
 
 def _handle_create_event(repository: EventRepository, arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -204,9 +211,9 @@ def _handle_query_events_by_date(
     if event_type and event_type not in ALLOWED_EVENT_TYPES:
         raise ValidationError("type must be one of SPORTS or GENERIC")
     if start_date_from:
-        _parse_iso8601(start_date_from, "startDateFrom")
+        start_date_from = _normalize_iso8601(start_date_from, "startDateFrom")
     if start_date_to:
-        _parse_iso8601(start_date_to, "startDateTo")
+        start_date_to = _normalize_iso8601(start_date_to, "startDateTo")
     if start_date_from and start_date_to:
         if _parse_iso8601(start_date_to, "startDateTo") < _parse_iso8601(
             start_date_from, "startDateFrom"
