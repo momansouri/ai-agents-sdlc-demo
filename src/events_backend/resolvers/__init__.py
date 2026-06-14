@@ -1,0 +1,1 @@
+"""AppSync Lambda resolvers for the event backend."""
