@@ -40,10 +40,39 @@ class EventRepository:
         response = self.table.get_item(Key={"id": event_id})
         return response.get("Item")
 
+    def _scan_all(self, **scan_kwargs: Any) -> List[Dict[str, Any]]:
+        """Return all scan results across DynamoDB pages."""
+        items: List[Dict[str, Any]] = []
+        response = self.table.scan(**scan_kwargs)
+        items.extend(response.get("Items", []))
+
+        while "LastEvaluatedKey" in response:
+            response = self.table.scan(
+                ExclusiveStartKey=response["LastEvaluatedKey"],
+                **scan_kwargs,
+            )
+            items.extend(response.get("Items", []))
+
+        return items
+
+    def _query_all(self, **query_kwargs: Any) -> List[Dict[str, Any]]:
+        """Return all query results across DynamoDB pages."""
+        items: List[Dict[str, Any]] = []
+        response = self.table.query(**query_kwargs)
+        items.extend(response.get("Items", []))
+
+        while "LastEvaluatedKey" in response:
+            response = self.table.query(
+                ExclusiveStartKey=response["LastEvaluatedKey"],
+                **query_kwargs,
+            )
+            items.extend(response.get("Items", []))
+
+        return items
+
     def list_events(self) -> List[Dict[str, Any]]:
         """Return all events."""
-        response = self.table.scan()
-        return response.get("Items", [])
+        return self._scan_all()
 
     def query_events(
         self,
@@ -63,11 +92,10 @@ class EventRepository:
             elif start_date_to:
                 key_condition = key_condition & Key("startDate").lte(start_date_to)
 
-            response = self.table.query(
+            return self._query_all(
                 IndexName=TYPE_INDEX_NAME,
                 KeyConditionExpression=key_condition,
             )
-            return response.get("Items", [])
 
         filter_expression = None
         if start_date_from:
@@ -84,8 +112,7 @@ class EventRepository:
         if filter_expression is not None:
             scan_kwargs["FilterExpression"] = filter_expression
 
-        response = self.table.scan(**scan_kwargs)
-        return response.get("Items", [])
+        return self._scan_all(**scan_kwargs)
 
 
 def _utc_now_iso() -> str:

@@ -199,3 +199,45 @@ def test_get_event_returns_matching_item(repository: FakeRepository) -> None:
 
     assert result is not None
     assert result["title"] == "Meetup"
+
+
+def test_repository_list_events_reads_all_scan_pages() -> None:
+    class FakePagedTable:
+        def __init__(self) -> None:
+            self.calls: List[Dict[str, Any]] = []
+
+        def scan(self, **kwargs: Any) -> Dict[str, Any]:
+            self.calls.append(kwargs)
+            if "ExclusiveStartKey" not in kwargs:
+                return {
+                    "Items": [{"id": "1"}],
+                    "LastEvaluatedKey": {"id": "1"},
+                }
+            return {"Items": [{"id": "2"}]}
+
+    repository = events_handler.EventRepository(FakePagedTable())
+
+    result = repository.list_events()
+
+    assert [item["id"] for item in result] == ["1", "2"]
+
+
+def test_repository_query_events_reads_all_query_pages() -> None:
+    class FakePagedTable:
+        def __init__(self) -> None:
+            self.calls: List[Dict[str, Any]] = []
+
+        def query(self, **kwargs: Any) -> Dict[str, Any]:
+            self.calls.append(kwargs)
+            if "ExclusiveStartKey" not in kwargs:
+                return {
+                    "Items": [{"id": "1", "type": "SPORTS"}],
+                    "LastEvaluatedKey": {"id": "1"},
+                }
+            return {"Items": [{"id": "2", "type": "SPORTS"}]}
+
+    repository = events_handler.EventRepository(FakePagedTable())
+
+    result = repository.query_events("SPORTS", None, None)
+
+    assert [item["id"] for item in result] == ["1", "2"]
