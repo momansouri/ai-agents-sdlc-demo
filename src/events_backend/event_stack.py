@@ -77,7 +77,6 @@ class EventsBackendStack(Stack):
         )
 
         CfnOutput(self, "GraphqlUrl", value=api.graphql_url)
-        CfnOutput(self, "GraphqlApiKey", value=api.api_key or "")
         CfnOutput(self, "EventsTableName", value=events_table.table_name)
 
 
